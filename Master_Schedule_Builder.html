@@ -2324,13 +2324,41 @@ async function teamAutoStart(){
 }
 
 /* ══════════════════ พิมพ์ / PDF ══════════════════
-   ย่อเฉพาะบล็อกที่กว้างเกินหน้ากระดาษ A3 แนวนอน ให้พอดีความกว้าง ส่วนความยาวปล่อยขึ้นหน้าใหม่ */
-const A3W=1527;                       // 420mm - ขอบ 8mm สองข้าง ที่ 96dpi
+   ย่อบล็อกที่กว้างเกินหน้ากระดาษ A3 แนวนอนด้วย zoom (มีผลกับ layout จึงขึ้นหน้าใหม่ได้ถูกต้อง)
+   Gantt ยาวเกินหนึ่งหน้า → แบ่งเป็นหน้า ๆ เอง พร้อมหัวตารางซ้ำ เพราะเส้นเชื่อม/เส้นวันนี้เป็นชั้นซ้อนที่เบราว์เซอร์ตัดหน้าให้ไม่ได้ */
+const A3W=1527, A3H=1062;             // A3 แนวนอน 420x297mm - ขอบ 8mm รอบด้าน ที่ 96dpi
 let printUndo=[];
 let printScale='';
 function ganttWidth(){
   const gl=document.querySelector('#gantt .gl'), gr=document.querySelector('#gantt .gr');
   return (gl&&gr)?gl.offsetWidth+gr.offsetWidth:0;
+}
+function ganttPages(){
+  const g=document.getElementById('gantt'), sec=document.getElementById('ganttsec');
+  const n=g?g.querySelectorAll('.gl>.grow').length:0; if(!n)return;
+  const z=Math.min(1,A3W/ganttWidth());
+  const top=Math.max(60,g.getBoundingClientRect().top-sec.getBoundingClientRect().top)+12;   // หัวข้อส่วน Gantt บนหน้าแรก
+  const fit=h=>Math.max(1,Math.floor((h/z-44-4)/26));
+  const box=document.createElement('div');
+  for(let a=0,page=0;a<n;page++){
+    const b=Math.min(n,a+fit(page?A3H-8:A3H-top));
+    const c=g.cloneNode(true); c.removeAttribute('id');
+    c.style.cssText='zoom:'+z.toFixed(4)+';break-inside:avoid'+(page?';break-before:page':'');
+    const keep=list=>list.forEach((r,i)=>{if(i<a||i>=b)r.remove()});
+    keep(c.querySelectorAll('.gl>.grow'));
+    keep(c.querySelectorAll('.gr>.lane'));
+    const svg=c.querySelector('.gr>svg'), h=(b-a)*26;
+    if(svg){                             // ตัดชั้นเส้นให้ตรงกับแถวของหน้านี้
+      const W=svg.getAttribute('width');
+      svg.setAttribute('viewBox','0 '+(44+a*26)+' '+W+' '+h);
+      svg.setAttribute('height',h); svg.style.top='44px'; svg.style.overflow='hidden';
+    }
+    const td=c.querySelector('.gr>.today'); if(td)td.style.height=(44+h)+'px';
+    box.appendChild(c); a=b;
+  }
+  const old=g.style.display;
+  g.style.display='none'; g.after(box);
+  printUndo.push(()=>{box.remove();g.style.display=old});
 }
 function beforePrint(){
   afterPrint();
@@ -2339,21 +2367,16 @@ function beforePrint(){
   if(sel&&sel.value!=='month'&&ganttWidth()>A3W/0.45){
     printScale=sel.value; sel.value='month'; refresh();
   }
-  document.querySelectorAll('#tbl,#deftbl,#gantt').forEach(el=>{
-    const gl=el.querySelector('.gl'), gr=el.querySelector('.gr');   // Gantt วัดจากสองแผงจริง ไม่พึ่ง overflow
-    const w=(gl&&gr)?gl.offsetWidth+gr.offsetWidth:Math.max(el.scrollWidth,el.offsetWidth);
+  document.querySelectorAll('#tbl,#deftbl').forEach(el=>{
+    const w=Math.max(el.scrollWidth,el.offsetWidth);
     if(w<=A3W+2)return;
-    const s=A3W/w, box=el.parentElement;
-    printUndo.push({el,box,t:el.style.transform,o:el.style.transformOrigin,h:box.style.height,ov:box.style.overflow});
-    el.style.transformOrigin='top left';
-    el.style.transform=`scale(${s.toFixed(4)})`;
-    box.style.height=Math.ceil(Math.max(el.scrollHeight,el.offsetHeight)*s)+'px';
-    box.style.overflow='hidden';
+    const old=el.style.zoom; el.style.zoom=(A3W/w).toFixed(4);
+    printUndo.push(()=>{el.style.zoom=old});
   });
+  ganttPages();
 }
 function afterPrint(){
-  printUndo.forEach(u=>{u.el.style.transform=u.t;u.el.style.transformOrigin=u.o;
-    u.box.style.height=u.h;u.box.style.overflow=u.ov});
+  printUndo.forEach(u=>u());
   printUndo=[];
   if(printScale){const sel=document.getElementById('scale');if(sel){sel.value=printScale;refresh()}printScale=''}
 }
