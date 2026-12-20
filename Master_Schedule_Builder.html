@@ -315,6 +315,7 @@ dialog::backdrop{background:rgba(0,48,73,.4)}
         <label style="margin:0;font-size:12px"><input type="checkbox" id="glinks" checked onchange="refresh()" style="width:auto"> เส้นเชื่อมงาน</label>
         <label style="margin:0;font-size:12px" title="เส้นแดง = Lag (ทำได้ช้ากว่าแผน) · เส้นเขียว = Lead (เร็วกว่าแผน) วัดจากจุดที่ %จริง ไปถึงบนแถบงาน เทียบกับเส้นวันนี้"><input type="checkbox" id="glag" checked onchange="refresh()" style="width:auto"> เส้น Lead / Lag</label>
         <label style="margin:0;font-size:12px" title="เส้นสีส้มลากลงตามวันนี้ หักไปหาจุด %จริงของทุกงานแล้วต่อกัน — หักซ้าย = ช้ากว่าแผน · หักขวา = เร็วกว่าแผน"><input type="checkbox" id="gprog" checked onchange="refresh()" style="width:auto"> เส้นความคืบหน้าจริง</label>
+        <label style="margin:0;font-size:12px" title="เส้นโค้ง S-Curve ตามแผนซ้อนบน Gantt พร้อมจุดแผน/จริง ณ วันนี้"><input type="checkbox" id="gscv" checked onchange="refresh()" style="width:auto"> S-Curve บน Gantt</label>
         <label style="margin:0"><select id="scale" onchange="refresh()" style="width:auto">
           <option value="day">รายวัน</option><option value="week" selected>รายสัปดาห์</option><option value="month">รายเดือน</option>
         </select></label>
@@ -1132,7 +1133,8 @@ function drawGantt(C){
      <span><i style="background:var(--accent);width:3px;height:12px"></i>วันนี้</span>
      <span><i style="background:#C1121F;height:3px"></i>Lag ช้ากว่าแผน</span>
      <span><i style="background:#2E8B57;height:3px"></i>Lead เร็วกว่าแผน</span>
-     <span><i style="background:#E07A00;height:3px"></i>เส้นความคืบหน้าจริง (หักซ้าย = ช้า · หักขวา = เร็ว)</span>`;
+     <span><i style="background:#E07A00;height:3px"></i>เส้นความคืบหน้าจริง (หักซ้าย = ช้า · หักขวา = เร็ว)</span>
+     <span><i style="background:#7B2CBF;height:3px"></i>S-Curve ตามแผน (ซ้อนบน Gantt · 0–100% ตามความสูงตาราง)</span>`;
 
   /* ลูกศรเชื่อมงานแบบ MS Project — FS: จากปลายงานก่อนหน้า → ต้นงานถัดไป · SS: จากต้นงานก่อนหน้า → ต้นงานถัดไป */
   let links='';
@@ -1191,6 +1193,27 @@ function drawGantt(C){
     });
     P.push([tx,44+S.tasks.length*26]);
     links+=`<polyline points="${P.map(p=>p[0].toFixed(1)+','+p[1]).join(' ')}" fill="none" stroke="#E07A00" stroke-width="2" stroke-linejoin="round"/>${dots.join('')}`;
+  }
+  /* S-Curve ซ้อนบน Gantt — เส้นม่วง = ความก้าวหน้าสะสมตามแผน (0–100% ตลอดความสูงของตาราง, แกน X ใช้วันที่เดียวกับ Gantt)
+     จุดแดง = ผลงานจริงสะสม ณ วันนี้ · เส้นประแนวตั้งระหว่างจุด = ส่วนต่างแผน/จริง */
+  const sc=document.getElementById('gscv');
+  if(sc&&sc.checked&&S.tasks.length&&C&&C.st&&C.en){
+    const H=S.tasks.length*26, Y=v=>(44+H*(1-v)).toFixed(1), X=d=>(days(g0,d)*px).toFixed(1);
+    const n=Math.max(2,Math.ceil(days(C.st,C.en)/7)+1), pts=[];
+    for(let i=0;i<n;i++){const d=i===n-1?C.en:addD(C.st,i*7); pts.push(X(d)+','+Y(plannedAt(d,C)));}
+    let grid='';
+    [0.25,0.5,0.75,1].forEach(v=>{grid+=`<line x1="0" y1="${Y(v)}" x2="${W}" y2="${Y(v)}" stroke="#7B2CBF" stroke-opacity=".18" stroke-dasharray="2 4"/>
+      <text x="${+X(C.st)+4}" y="${+Y(v)-3}" font-size="10" fill="#7B2CBF" fill-opacity=".8" paint-order="stroke" stroke="#fff" stroke-width="3">${v*100}%</text>`});
+    let mark='';
+    if(now>=C.st&&now<=C.en){
+      const pl=plannedAt(now,C), ac=actualNow(C), dv=(ac-pl)*100;
+      mark=`<line x1="${tx}" y1="${Y(pl)}" x2="${tx}" y2="${Y(ac)}" stroke="#C1121F" stroke-width="3"/>
+        <circle cx="${tx}" cy="${Y(pl)}" r="5" fill="#7B2CBF" stroke="#fff" stroke-width="1.5"/>
+        <circle cx="${tx}" cy="${Y(ac)}" r="5.5" fill="#C1121F" stroke="#fff" stroke-width="1.5"/>
+        <text x="${tx+10}" y="${+Y(pl)-6}" font-size="11" font-weight="700" fill="#7B2CBF" paint-order="stroke" stroke="#fff" stroke-width="3.5">แผน ${(pl*100).toFixed(1)}%</text>
+        <text x="${tx+10}" y="${+Y(ac)+14}" font-size="11" font-weight="700" fill="#C1121F" paint-order="stroke" stroke="#fff" stroke-width="3.5">จริง ${(ac*100).toFixed(1)}% (${dv>=0?'+':''}${dv.toFixed(1)}%)</text>`;
+    }
+    links+=`<g>${grid}<polyline points="${pts.join(' ')}" fill="none" stroke="#7B2CBF" stroke-width="2.6" stroke-linejoin="round" opacity=".85"/>${mark}</g>`;
   }
   const todayline=(now>=g0&&now<=g1)?`<div class="today" style="left:${tx}px;height:${S.tasks.length*26+44}px;top:0;position:absolute"></div>`:'';
   gantt.innerHTML=`<div class="gl">${L.join('')}</div>
