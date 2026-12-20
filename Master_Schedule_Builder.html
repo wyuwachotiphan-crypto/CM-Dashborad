@@ -148,6 +148,15 @@ label.req::after{content:' •';color:var(--accent);font-weight:700}
 .gantt{display:flex;overflow-x:auto;border-top:1px solid var(--line)}
 .gl{flex:0 0 auto;background:var(--paper);border-right:2px solid var(--ink-soft);position:sticky;left:0;z-index:3}
 .gr{flex:1 0 auto}
+/* โหมด Gantt เต็มจอ — คลุมทั้งหน้าต่าง ตารางเลื่อนในตัวเอง หัวตารางวันที่ตรึงด้านบน */
+body.gfull{overflow:hidden}
+#ganttsec.gfull{position:fixed;inset:0;z-index:1000;margin:0;border:0;border-radius:0;overflow:hidden;
+  background:var(--paper);display:flex;flex-direction:column}
+#ganttsec.gfull #ganttwrap{flex:1 1 auto;min-height:0;display:flex}
+#ganttsec.gfull .gantt{flex:1 1 auto;overflow:auto;border-top:1px solid var(--line)}
+#ganttsec.gfull .gl .ghead{position:sticky;top:0;z-index:5;background:var(--paper)}
+#ganttsec.gfull .gr>div:first-child{position:sticky;top:0;z-index:5;background:var(--paper)}
+#ganttsec.gfull .legend{flex:0 0 auto;max-height:22vh;overflow:auto}
 .grow{height:26px;display:flex;align-items:center;border-bottom:1px solid #F0EFEC;font-size:12px;white-space:nowrap}
 .gl .grow{padding:0 8px;gap:8px}
 .gl .gname{width:320px;overflow:hidden;text-overflow:ellipsis}
@@ -319,6 +328,7 @@ dialog::backdrop{background:rgba(0,48,73,.4)}
         <label style="margin:0"><select id="scale" onchange="refresh()" style="width:auto">
           <option value="day">รายวัน</option><option value="week" selected>รายสัปดาห์</option><option value="month">รายเดือน</option>
         </select></label>
+        <button type="button" class="ghost" id="gfullbtn" onclick="toggleGFull()" title="แสดง Gantt เต็มจอ — กด Esc เพื่อออก">⛶ เต็มจอ</button>
       </div>
     </div>
     <div id="ganttwrap"><div class="gantt" id="gantt"></div></div>
@@ -2418,6 +2428,21 @@ function afterPrint(){
 }
 addEventListener('beforeprint',beforePrint);
 addEventListener('afterprint',afterPrint);
+
+/* ══════════════════ GANTT เต็มจอ ══════════════════
+   ใช้ Fullscreen API ถ้าเบราว์เซอร์ให้ ไม่ให้ก็ใช้ CSS คลุมหน้าต่างแทน · Esc ออก */
+function setGFull(on){
+  const sec=document.getElementById('ganttsec'), b=document.getElementById('gfullbtn'); if(!sec)return;
+  sec.classList.toggle('gfull',on); document.body.classList.toggle('gfull',on);
+  if(b)b.textContent=on?'✕ ออกจากเต็มจอ':'⛶ เต็มจอ';
+  if(on&&sec.requestFullscreen&&!document.fullscreenElement)sec.requestFullscreen().catch(()=>{});
+  if(!on&&document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});
+}
+function toggleGFull(){setGFull(!document.getElementById('ganttsec').classList.contains('gfull'))}
+document.addEventListener('fullscreenchange',()=>{          // ออกด้วย Esc ของเบราว์เซอร์ → เก็บสถานะให้ตรง
+  if(!document.fullscreenElement&&document.getElementById('ganttsec').classList.contains('gfull'))setGFull(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElementById('ganttsec').classList.contains('gfull'))setGFull(false)});
+addEventListener('beforeprint',()=>{if(document.getElementById('ganttsec').classList.contains('gfull'))setGFull(false)});
 
 /* ══════════════════ INIT ══════════════════ */
 function normalize(){
