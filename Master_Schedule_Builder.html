@@ -1263,6 +1263,15 @@ function drawKpi(C){
   const now=new Date();now.setHours(0,0,0,0);
   const pl=plannedAt(now,C)*100, ac=actualNow(C)*100, dv=ac-pl;
   const wOK=Math.abs(C.wsum-100)<0.5;
+  /* ล่าช้า/เร็วกว่าแผนเป็น "วัน" — หาวันที่ที่แผนควรถึงระดับ %จริงตอนนี้ แล้วเทียบกับวันนี้ (วันปฏิทิน) */
+  let slip=null, slipAt=null;
+  if(now>=C.st&&C.real.length){
+    const a=ac/100, last=days(C.st,C.en);
+    let k=0; while(k<last&&plannedAt(addD(C.st,k),C)<a-1e-9)k++;     // วันแรกที่แผนถึงระดับจริง
+    if(a<=0){k=0; while(k<last&&plannedAt(addD(C.st,k),C)<=1e-9)k++}  // ยังไม่มีผลงานเลย: นับจากวันที่แผนเริ่มมีงาน
+    slipAt=addD(C.st,k); slip=days(slipAt,now);
+    if(Math.abs(pl-ac)<0.05)slip=0;
+  }
   const ovl=C.real.filter(t=>+t.over>0), ovT=ovl.reduce((a,t)=>a+(+t.over),0), ovN=ovl.length;
   kpis.innerHTML=[
     ['วันเริ่ม – วันแล้วเสร็จ',fmt(C.st)+' – '+fmt(C.en),dur+' วันปฏิทิน · '+C.real.length+' งาน',''],
@@ -1270,6 +1279,10 @@ function drawKpi(C){
     ['น้ำหนักงานรวม',C.wsum.toFixed(1)+'%',wOK?'ครบ 100%':'ต้องเท่ากับ 100%',wOK?'ok':'warn'],
     ['แผน ณ วันนี้',pl.toFixed(1)+'%','คำนวณจากเส้น S-Curve',''],
     ['ผลงานจริง',ac.toFixed(1)+'%',(dv>=0?'เร็วกว่าแผน +':'ช้ากว่าแผน ')+dv.toFixed(1)+'%',dv<-2?'bad':dv<0?'warn':'ok'],
+    ['ล่าช้า/เร็วกว่าแผน (เทียบวัน)',
+      slip===null?'—':slip>0?'ช้า '+slip+' วัน':slip<0?'เร็ว '+(-slip)+' วัน':'ตรงแผน',
+      slip===null?'ยังไม่ถึงวันเริ่มโครงการ':`ผลงานจริง ${ac.toFixed(1)}% = ระดับที่แผนควรถึงเมื่อ ${fmt(slipAt)}`,
+      slip===null||slip<=0?'ok':slip>14?'bad':'warn'],
     ['เกินแผนรวม',ovT+' วัน',ovN?ovN+' งานเกินแผน':'ไม่มีงานเกินแผน',ovT?'bad':'ok']
   ].map(([k,v,n,c])=>`<div class="kpi"><div class="k">${k}</div><div class="v ${c}">${v}</div><div class="n ${c}">${n}</div></div>`).join('');
 
